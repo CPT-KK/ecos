@@ -8,6 +8,8 @@ project(ecos
 
 # Options
 option(USE_LONG "Whether to use Long or Int for index type." ON)
+option(NATIVE_ARCH "Build with -march=native for best performance on this CPU" ON)
+option(ENABLE_LTO "Enable link-time optimization" ON)
 
 # Set compiler flags
 set(DEBUG_OPTIONS "")
@@ -18,7 +20,14 @@ if(MSVC)
     list(APPEND RELEASE_OPTIONS "/O2")
 else()
     list(APPEND DEBUG_OPTIONS "-O0" "-Wall" "-Wextra")
-    list(APPEND RELEASE_OPTIONS "-O3")
+    list(APPEND RELEASE_OPTIONS "-O3" "-fno-math-errno" "-fno-trapping-math"
+         "-fomit-frame-pointer")
+    if(NATIVE_ARCH)
+        list(APPEND RELEASE_OPTIONS "-march=native" "-mtune=native")
+    endif()
+    if(ENABLE_LTO)
+        list(APPEND RELEASE_OPTIONS "-flto")
+    endif()
 endif()
 
 # Add the ECOS headers
