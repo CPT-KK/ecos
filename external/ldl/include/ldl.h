@@ -43,21 +43,21 @@
 
 void ldl_symbolic2 (int n, int Ap [ ], int Ai [ ], int Lp [ ], int Parent [ ], int Lnz [ ], int Flag [ ]) ;
 
-int ldl_numeric2 (int n, int Ap [ ], int Ai [ ], double Ax [ ],
-    int Lp [ ], int Parent [ ], int Sign[], double eps, double delta, int Lnz [ ], int Li [ ], double Lx [ ],
-    double D [ ], double Y [ ], int Pattern [ ], int Flag [ ]
+int ldl_numeric2 (int n, int* restrict Ap, int* restrict Ai, double* restrict Ax,
+    int* restrict Lp, int* restrict Parent, int* restrict Sign, double eps, double delta,
+    int* restrict Lnz, int* restrict Li, double* restrict Lx,
+    double* restrict D, double* restrict Y, int* restrict Pattern, int* restrict Flag
 #if PROFILING > 1
      ,double *t1, double *t2
 #endif
                   ) ;
 
-void ldl_lsolve (int n, double B [], int Lp [ ], int Li [ ], double Lx [ ]) ;
-void ldl_lsolve2 (int n, double B [], int Lp [ ], int Li [ ], double Lx [ ], double X [ ]) ;
+void ldl_lsolve (int n, double* restrict B, int* restrict Lp, int* restrict Li, double* restrict Lx) ;
+void ldl_lsolve2 (int n, const double* restrict B, int* restrict Lp, int* restrict Li, double* restrict Lx, double* restrict X) ;
 
-void ldl_dsolve (int n, double X [ ], double D [ ]) ;
+void ldl_dsolve (int n, double* restrict X, const double* restrict D) ;
 
-void ldl_ltsolve (int n, double X [ ], int Lp [ ], int Li [ ],
-    double Lx [ ]) ;
+void ldl_ltsolve (int n, double* restrict X, int* restrict Lp, int* restrict Li, double* restrict Lx) ;
 
 /* ========================================================================== */
 /* === long version ========================================================= */
@@ -68,23 +68,23 @@ void ldl_l_symbolic2 (SuiteSparse_long n, SuiteSparse_long Ap [ ],
     SuiteSparse_long Parent [ ], SuiteSparse_long Lnz [ ],
     SuiteSparse_long Flag [ ]);
 
-SuiteSparse_long ldl_l_numeric2 (SuiteSparse_long n, SuiteSparse_long Ap [ ],
-    SuiteSparse_long Ai [ ], double Ax [ ], SuiteSparse_long Lp [ ],
-    SuiteSparse_long Parent [ ], SuiteSparse_long Sign [ ], double eps, double delta, SuiteSparse_long Lnz [ ],
-    SuiteSparse_long Li [ ], double Lx [ ], double D [ ], double Y [ ],
-    SuiteSparse_long Pattern [ ], SuiteSparse_long Flag [ ]
+SuiteSparse_long ldl_l_numeric2 (SuiteSparse_long n, SuiteSparse_long* restrict Ap,
+    SuiteSparse_long* restrict Ai, double* restrict Ax, SuiteSparse_long* restrict Lp,
+    SuiteSparse_long* restrict Parent, SuiteSparse_long* restrict Sign, double eps, double delta,
+    SuiteSparse_long* restrict Lnz, SuiteSparse_long* restrict Li, double* restrict Lx,
+    double* restrict D, double* restrict Y, SuiteSparse_long* restrict Pattern,
+    SuiteSparse_long* restrict Flag
 #if PROFILING > 1
                                  ,double *t1, double *t2
 #endif
                                  ) ;
 
-void ldl_l_lsolve (SuiteSparse_long n, double B [ ], SuiteSparse_long Lp [ ], SuiteSparse_long Li [ ], double Lx [ ]) ;
-void ldl_l_lsolve2 (SuiteSparse_long n, double B [ ], SuiteSparse_long Lp [ ], SuiteSparse_long Li [ ], double Lx [ ], double X [ ]) ;
+void ldl_l_lsolve (SuiteSparse_long n, double* restrict B, SuiteSparse_long* restrict Lp, SuiteSparse_long* restrict Li, double* restrict Lx) ;
+void ldl_l_lsolve2 (SuiteSparse_long n, const double* restrict B, SuiteSparse_long* restrict Lp, SuiteSparse_long* restrict Li, double* restrict Lx, double* restrict X) ;
 
-void ldl_l_dsolve (SuiteSparse_long n, double X [ ], double D [ ]) ;
+void ldl_l_dsolve (SuiteSparse_long n, double* restrict X, const double* restrict D) ;
 
-void ldl_l_ltsolve (SuiteSparse_long n, double X [ ], SuiteSparse_long Lp [ ],
-    SuiteSparse_long Li [ ], double Lx [ ]) ;
+void ldl_l_ltsolve (SuiteSparse_long n, double* restrict X, SuiteSparse_long* restrict Lp, SuiteSparse_long* restrict Li, double* restrict Lx) ;
 
 /* ========================================================================== */
 /* === LDL version ========================================================== */

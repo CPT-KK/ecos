@@ -94,14 +94,14 @@ typedef struct cone{
  * If it is already in the cone, r is simply copied to s.
  * Otherwise s = r + (1+alpha)*e where alpha is the biggest residual.
  */
-void bring2cone(cone* C, pfloat* r, pfloat* s);
+void bring2cone(cone* restrict C, const pfloat* restrict r, pfloat* restrict s);
 
 #ifdef EXPCONE
 /* When there are exponential variables in the definition of the problem
  * the initialization strategy changes to using the central ray for all
  * cones.
  */
-void unitInitialization(cone* C, pfloat* s, pfloat* z, pfloat scaling);
+void unitInitialization(cone* restrict C, pfloat* restrict s, pfloat* restrict z, pfloat scaling);
 #endif
 
 /**
@@ -113,59 +113,27 @@ void unitInitialization(cone* C, pfloat* s, pfloat* z, pfloat scaling);
  * and stores the Hessian in the cone structure.
  */
 #ifdef EXPCONE
-idxint updateScalings(cone* C, pfloat* s, pfloat* z, pfloat* lambda, pfloat mu);
+idxint updateScalings(cone* restrict C, pfloat* restrict s, pfloat* restrict z, pfloat* restrict lambda, pfloat mu);
 #else
-idxint updateScalings(cone* C, pfloat* s, pfloat* z, pfloat* lambda);
+idxint updateScalings(cone* restrict C, pfloat* restrict s, pfloat* restrict z, pfloat* restrict lambda);
 #endif
 
 #ifdef EXPCONE
-pfloat evalSymmetricBarrierValue(pfloat* siter, pfloat *ziter, pfloat tauIter, pfloat kapIter, cone* C, pfloat D);
+pfloat evalSymmetricBarrierValue(pfloat* restrict siter, pfloat* restrict ziter, pfloat tauIter, pfloat kapIter, const cone* restrict C, pfloat D);
 #endif
 
-/**
- * Fast multiplication by scaling matrix.
- * Returns lambda = W*z
- */
-void scale(pfloat* z, cone* C, pfloat* lambda);
+void scale(const pfloat* restrict z, const cone* restrict C, pfloat* restrict lambda);
 
+void scale2add(const pfloat* restrict x, pfloat* restrict y, const cone* restrict C);
 
-/**
- * Fast multiplication with V := W^2.
- * Computes y += W^2*x;
- */
-void scale2add(pfloat *x, pfloat* y, cone* C);
+void unscale(const pfloat* restrict lambda, const cone* restrict C, pfloat* restrict z);
 
-/**
- * Fast left-division by scaling matrix.
- * Returns z = W\lambda
- */
-void unscale(pfloat* lambda, cone* C, pfloat* z);
+pfloat conicProduct(const pfloat* restrict u, const pfloat* restrict v, const cone* restrict C, pfloat* restrict w);
 
+void conicDivision(const pfloat* restrict u, const pfloat* restrict w, const cone* restrict C, pfloat* restrict v);
 
-/**
- * Conic product, implements the "o" operator, w = u o v
- * and returns e'*w (where e is the conic 1-vector)
- */
-pfloat conicProduct(pfloat* u, pfloat* v, cone* C, pfloat* w);
-
-
-/**
- * Conic division, implements the "\" operator, w = u \ v
- */
-void conicDivision(pfloat* u, pfloat* v, cone* C, pfloat* w);
-
-
-/*
- * Returns details on second order cone
- * Purpose: cleaner code
- */
 void getSOCDetails(socone *soc, idxint *conesize, pfloat* eta_square, pfloat* d1, pfloat* u0, pfloat* u1, pfloat* v1, pfloat **q);
 
-
-/*
- * Returns dx, dy and dz from the expanded and permuted version of
- * a search direction vector.
- */
-void unstretch(idxint n, idxint p, cone *C, idxint *Pinv, pfloat *Px, pfloat *dx, pfloat *dy, pfloat *dz);
+void unstretch(idxint n, idxint p, const cone* restrict C, const idxint* restrict Pinv, const pfloat* restrict Px, pfloat* restrict dx, pfloat* restrict dy, pfloat* restrict dz);
 
 #endif

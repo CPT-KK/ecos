@@ -265,25 +265,25 @@ void LDL_symbolic2
  */
 LDL_int LDL_numeric2	/* returns n if successful, k if D (k,k) is zero */
 (
-    LDL_int n,		     /* A and L are n-by-n, where n >= 0 */
-    LDL_int Ap [ ],	     /* input of size n+1, not modified */
-    LDL_int Ai [ ],	     /* input of size nz=Ap[n], not modified */
-    double Ax [ ],	     /* input of size nz=Ap[n], not modified */
-    LDL_int Lp [ ],	     /* input of size n+1, not modified */
-    LDL_int Parent [ ],	 /* input of size n, not modified */
-	LDL_int Sign[ ],     /* input of size n, sign vector of diagonal entries for regularization */
-    double eps,          /* input, regularization threshold */
-	double delta,        /* input, regularization parameter */
-    LDL_int Lnz [ ],	 /* output of size n, not defn. on input */
-    LDL_int Li [ ],	     /* output of size lnz=Lp[n], not defined on input */
-    double Lx [ ],	     /* output of size lnz=Lp[n], not defined on input */
-    double D [ ],	     /* output of size n, not defined on input */
-    double Y [ ],	     /* workspace of size n, not defn. on input or output */
-    LDL_int Pattern [ ], /* workspace of size n, not defn. on input or output */
-    LDL_int Flag [ ]	 /* workspace of size n, not defn. on input or output */
+    LDL_int n,
+    LDL_int* restrict Ap,
+    LDL_int* restrict Ai,
+    double* restrict Ax,
+    LDL_int* restrict Lp,
+    LDL_int* restrict Parent,
+    LDL_int* restrict Sign,
+    double eps,
+    double delta,
+    LDL_int* restrict Lnz,
+    LDL_int* restrict Li,
+    double* restrict Lx,
+    double* restrict D,
+    double* restrict Y,
+    LDL_int* restrict Pattern,
+    LDL_int* restrict Flag
 #if PROFILING > 1
-    ,double *t1,           /* time for non-zero pattern computation */
-    double *t2           /* time for back-solves */
+    ,double *t1,
+    double *t2
 #endif
 )
 {
@@ -383,20 +383,20 @@ void LDL_lsolve
 
 void LDL_lsolve2
 (
-    LDL_int n,		/* L is n-by-n, where n >= 0 */
-	double b [ ],	/* size n. input. right-hand-side */    
-    LDL_int Lp [ ],	/* input of size n+1, not modified */
-    LDL_int Li [ ],	/* input of size lnz=Lp[n], not modified */
-    double Lx [ ],	/* input of size lnz=Lp[n], not modified */
-	double x [ ]	/* size n. output. solution to Lx=b */
+    LDL_int n,
+	const double* restrict b,
+    LDL_int* restrict Lp,
+    LDL_int* restrict Li,
+    double* restrict Lx,
+	double* restrict x
 )
 {
-    LDL_int j, p, p2 ;
-	for( j=0; j < n; j++ ){ x[j] = b[j]; }
-    for (j = 0 ; j < n ; j++){		
-		p2 = Lp [j+1] ;
-		for (p = Lp [j] ; p < p2 ; p++){ 
-			x [Li [p]] -= Lx [p] * x [j]; 
+    LDL_int j, p, p2;
+	for (j = 0; j < n; j++) { x[j] = b[j]; }
+    for (j = 0; j < n; j++) {
+		p2 = Lp[j+1];
+		for (p = Lp[j]; p < p2; p++) {
+			x[Li[p]] -= Lx[p] * x[j];
 		}
     }
 }
@@ -408,13 +408,13 @@ void LDL_lsolve2
 
 void LDL_dsolve
 (
-    LDL_int n,		/* D is n-by-n, where n >= 0 */
-    double X [ ],	/* size n.  right-hand-side on input, soln. on output */
-    double D [ ]	/* input of size n, not modified */
+    LDL_int n,
+    double* restrict X,
+    const double* restrict D
 )
 {
-    LDL_int j ;
-    for (j = 0 ; j < n ; j++){ X [j] /= D [j]; }
+    LDL_int j;
+    for (j = 0; j < n; j++) { X[j] /= D[j]; }
 }
 
 
@@ -424,18 +424,18 @@ void LDL_dsolve
 
 void LDL_ltsolve
 (
-    LDL_int n,		/* L is n-by-n, where n >= 0 */
-    double X [ ],	/* size n.  right-hand-side on input, soln. on output */
-    LDL_int Lp [ ],	/* input of size n+1, not modified */
-    LDL_int Li [ ],	/* input of size lnz=Lp[n], not modified */
-    double Lx [ ]	/* input of size lnz=Lp[n], not modified */
+    LDL_int n,
+    double* restrict X,
+    LDL_int* restrict Lp,
+    LDL_int* restrict Li,
+    double* restrict Lx
 )
 {
-    LDL_int j, p, p2 ;
-    for (j = n-1 ; j >= 0 ; j--){
-		p2 = Lp [j+1] ;
-		for (p = Lp [j] ; p < p2 ; p++){
-			X [j] -= Lx [p] * X [Li [p]] ;
+    LDL_int j, p, p2;
+    for (j = n-1; j >= 0; j--) {
+		p2 = Lp[j+1];
+		for (p = Lp[j]; p < p2; p++) {
+			X[j] -= Lx[p] * X[Li[p]];
 		}
     }
 }

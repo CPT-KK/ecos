@@ -84,7 +84,11 @@ idxint kkt_factor(kkt* KKT, pfloat eps, pfloat delta)
  *
  * Returns the number of iterative refinement steps really taken.
  */
-idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* dy, pfloat* dz, idxint n, idxint p, idxint m, cone* C, idxint isinit, idxint nitref)
+idxint kkt_solve(kkt* restrict KKT, spmat* restrict A, spmat* restrict G,
+                  pfloat* restrict Pb, pfloat* restrict dx,
+                  pfloat* restrict dy, pfloat* restrict dz,
+                  idxint n, idxint p, idxint m, cone* restrict C,
+                  idxint isinit, idxint nitref)
 {
 
 #if CONEMODE == 0
@@ -95,18 +99,18 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 
     idxint i, k, l, j, kk, kItRef;
 #if (defined STATICREG) && (STATICREG > 0)
-	idxint dzoffset;
+    idxint dzoffset;
 #endif
-	idxint*  Pinv = KKT->Pinv;
-	pfloat*    Px = KKT->work1;
-	pfloat*   dPx = KKT->work2;
-	pfloat*     e = KKT->work3;
-    pfloat*    Pe = KKT->work4;
-    pfloat* truez = KKT->work5;
-    pfloat*   Gdx = KKT->work6;
-    pfloat* ex = e;
-    pfloat* ey = e + n;
-    pfloat* ez = e + n+p;
+    const idxint* restrict Pinv = KKT->Pinv;
+    pfloat* restrict Px = KKT->work1;
+    pfloat* restrict dPx = KKT->work2;
+    pfloat* restrict e = KKT->work3;
+    pfloat* restrict Pe = KKT->work4;
+    pfloat* restrict truez = KKT->work5;
+    pfloat* restrict Gdx = KKT->work6;
+    pfloat* restrict ex = e;
+    pfloat* restrict ey = e + n;
+    pfloat* restrict ez = e + n+p;
     pfloat bnorm = 1.0 + norminf(Pb, n+p+MTILDE);
     pfloat nex = 0;
     pfloat ney = 0;
@@ -115,6 +119,7 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
     pfloat nerr_prev = (pfloat)ECOS_NAN;
     pfloat error_threshold = bnorm*LINSYSACC;
     idxint nK = KKT->PKPt->n;
+    idxint unstretched = 0;
 
 	/* forward - diagonal - backward solves: Px holds solution */
 	LDL_lsolve2(nK, Pb, KKT->L->jc, KKT->L->ir, KKT->L->pr, Px );
@@ -136,16 +141,15 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 
         /* unpermute x & copy into arrays */
         unstretch(n, p, C, Pinv, Px, dx, dy, dz);
+        unstretched = 1;
 
 		/* compute error term */
         k=0; j=0;
 
 		/* 1. error on dx*/
 #if (defined STATICREG) && (STATICREG > 0)
-		/* ex = bx - A'*dy - G'*dz - DELTASTAT*dx */
         for( i=0; i<n; i++ ){ ex[i] = Pb[Pinv[k++]] - DELTASTAT*dx[i]; }
 #else
-		/* ex = bx - A'*dy - G'*dz */
 		for( i=0; i<n; i++ ){ ex[i] = Pb[Pinv[k++]]; }
 #endif
         if(A) sparseMtVm(A, dy, ex, 0, 0);
@@ -155,10 +159,8 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
         /* error on dy */
         if( p > 0 ){
 #if (defined STATICREG) && (STATICREG > 0)
-			/* ey = by - A*dx + DELTASTAT*dy */
             for( i=0; i<p; i++ ){ ey[i] = Pb[Pinv[k++]] + DELTASTAT*dy[i]; }
 #else
-			/* ey = by - A*dx */
 			for( i=0; i<p; i++ ){ ey[i] = Pb[Pinv[k++]]; }
 #endif
             sparseMV(A, dx, ey, -1, 0);
@@ -241,6 +243,7 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
             break;
         }
         nerr_prev = nerr;
+        unstretched = 0;  /* will be set again next iteration */
 
         /* permute */
         for( i=0; i<nK; i++) { Pe[Pinv[i]] = e[i]; }
@@ -258,8 +261,9 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
     PRINTTEXT("\n");
 #endif
 
-	/* copy solution out into the different arrays, permutation included */
-	unstretch(n, p, C, Pinv, Px, dx, dy, dz);
+	/* final unstretch only if not already done in last refinement iteration */
+	if( !unstretched )
+	    unstretch(n, p, C, Pinv, Px, dx, dy, dz);
 
     return kItRef;
 }
@@ -268,16 +272,13 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 /**
  * Updates the permuted KKT matrix by copying in the new scalings.
  */
-void kkt_update(spmat* PKP, idxint* P, cone *C)
+void kkt_update(spmat* restrict PKP, const idxint* restrict P, cone* restrict C)
 {
 	idxint i, j, k, conesize;
     pfloat eta_square, *q;
 #if CONEMODE == 0
     pfloat d1, u0, u1, v1;
     idxint conesize_m1;
-#else
-    pfloat a, w, c, d, eta_square_d, qj;
-    idxint thiscolstart;
 #endif
 
 	/* LP cone */
@@ -287,7 +288,14 @@ void kkt_update(spmat* PKP, idxint* P, cone *C)
 	for( i=0; i<C->nsoc; i++ ){
 
 #if CONEMODE == 0
-        getSOCDetails(&C->soc[i], &conesize, &eta_square, &d1, &u0, &u1, &v1, &q);
+        /* Inline getSOCDetails */
+        conesize = C->soc[i].p;
+        eta_square = C->soc[i].eta_square;
+        d1 = C->soc[i].d1;
+        u0 = C->soc[i].u0;
+        u1 = C->soc[i].u1;
+        v1 = C->soc[i].v1;
+        q = C->soc[i].q;
         conesize_m1 = conesize - 1;
 
         /* D */
@@ -314,35 +322,28 @@ void kkt_update(spmat* PKP, idxint* P, cone *C)
 #if CONEMODE > 0
         conesize = C->soc[i].p;
         eta_square = C->soc[i].eta_square;
-        a = C->soc[i].a;
-        w = C->soc[i].w;
-        c = C->soc[i].c;
-        d = C->soc[i].d;
-        q = C->soc[i].q;
-        eta_square_d = eta_square * d;
+        {
+            pfloat a = C->soc[i].a, w = C->soc[i].w;
+            pfloat c = C->soc[i].c, d = C->soc[i].d;
+            pfloat eta_square_d = eta_square * d;
+            idxint thiscolstart;
+            q = C->soc[i].q;
 
-        /* first column - only diagonal element */
-        PKP->pr[P[C->soc[i].colstart[0]]] = -eta_square * (a*a + w);
+            PKP->pr[P[C->soc[i].colstart[0]]] = -eta_square * (a*a + w);
 
-        /* next conesize-1 columns */
-        for (j=1; j<conesize; j++) {
-
-            thiscolstart = C->soc[i].colstart[j];
-
-            /* first element in column (=c*q) */
-            qj = q[j-1];
-            PKP->pr[P[thiscolstart]] = -eta_square * c * qj;
-
-            /* the rest of the column (=I + d*qq') */
-            for (k=1; k<j; k++) {
-                PKP->pr[P[thiscolstart+k]] = -eta_square_d * q[k-1]*qj;      /* super-diagonal elements */
+            for (j=1; j<conesize; j++) {
+                thiscolstart = C->soc[i].colstart[j];
+                pfloat qj = q[j-1];
+                PKP->pr[P[thiscolstart]] = -eta_square * c * qj;
+                for (k=1; k<j; k++) {
+                    PKP->pr[P[thiscolstart+k]] = -eta_square_d * q[k-1]*qj;
+                }
+                PKP->pr[P[thiscolstart+j]] = -eta_square * (1.0 + d * qj*qj);
             }
-            PKP->pr[P[thiscolstart+j]] = -eta_square * (1.0 +  d * qj*qj);   /* diagonal element */
         }
 #endif
 	}
     #if defined EXPCONE
-    /* Exponential cones */
     for( i=0; i < C->nexc; i++){
         PKP->pr[P[C->expc[i].colstart[0]]]   = -C->expc[i].v[0]-DELTASTAT;
         PKP->pr[P[C->expc[i].colstart[1]]]   = -C->expc[i].v[1];
@@ -352,8 +353,6 @@ void kkt_update(spmat* PKP, idxint* P, cone *C)
         PKP->pr[P[C->expc[i].colstart[2]+2]] = -C->expc[i].v[5]-DELTASTAT;
     }
 #endif
-
-
 }
 
 
@@ -370,16 +369,11 @@ void kkt_update(spmat* PKP, idxint* P, cone *C)
  *
  * Note that the function works on the permuted KKT matrix.
  */
-void kkt_init(spmat* PKP, idxint* P, cone *C)
+void kkt_init(spmat* restrict PKP, const idxint* restrict P, cone* restrict C)
 {
 	idxint i, j, k, conesize;
-    pfloat eta_square, *q;
 #if CONEMODE == 0
-    pfloat d1, u0, u1, v1;
     idxint conesize_m1;
-#else
-    pfloat a, w, c, d, eta_square_d, qj;
-    idxint thiscolstart;
 #endif
 
 	/* LP cone */
@@ -389,7 +383,7 @@ void kkt_init(spmat* PKP, idxint* P, cone *C)
 	for( i=0; i<C->nsoc; i++ ){
 
 #if CONEMODE == 0
-        getSOCDetails(&C->soc[i], &conesize, &eta_square, &d1, &u0, &u1, &v1, &q);
+        conesize = C->soc[i].p;
         conesize_m1 = conesize - 1;
 
         /* D */
@@ -415,31 +409,15 @@ void kkt_init(spmat* PKP, idxint* P, cone *C)
 
 #if CONEMODE > 0
         conesize = C->soc[i].p;
-        eta_square = C->soc[i].eta_square;
-        a = C->soc[i].a;
-        w = C->soc[i].w;
-        c = C->soc[i].c;
-        d = C->soc[i].d;
-        q = C->soc[i].q;
-        eta_square_d = eta_square * d;
-
-        /* first column - only diagonal element */
-        PKP->pr[P[C->soc[i].colstart[0]]] = -1.0;
-
-        /* next conesize-1 columns */
-        for (j=1; j<conesize; j++) {
-
-            thiscolstart = C->soc[i].colstart[j];
-
-            /* first element in column (=c*q) */
-            qj = q[j-1];
-            PKP->pr[P[thiscolstart]] = 0.0;
-
-            /* the rest of the column (=I + d*qq') */
-            for (k=1; k<j; k++) {
-                PKP->pr[P[thiscolstart+k]] = 0.0;      /* super-diagonal elements */
+        {
+            idxint thiscolstart;
+            PKP->pr[P[C->soc[i].colstart[0]]] = -1.0;
+            for (j=1; j<conesize; j++) {
+                thiscolstart = C->soc[i].colstart[j];
+                PKP->pr[P[thiscolstart]] = 0.0;
+                for (k=1; k<j; k++) PKP->pr[P[thiscolstart+k]] = 0.0;
+                PKP->pr[P[thiscolstart+j]] = -1.0;
             }
-            PKP->pr[P[thiscolstart+j]] = -1.0;   /* diagonal element */
         }
 #endif
 	}

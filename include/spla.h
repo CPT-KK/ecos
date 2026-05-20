@@ -40,59 +40,22 @@ typedef struct spmat{
 
 /* SPARSE MATRIX OPERATIONS PROVIDED BY THIS MODULE -------------------- */
 
-/* 
- * Sparse matrix-vector multiply for operations
- * 
- *		y  =  A*x  (if a > 0 && newVector == 1)
- *		y +=  A*x  (if a > 0 && newVector == 0)
- *		y  = -A*x  (if a < 0 && newVector == 1)
- *		y -=  A*x  (if a < 0 && newVector == 0)
- *
- * where A is a sparse matrix and both x and y are assumed to be dense.
- */
-void sparseMV(spmat* A, pfloat* x, pfloat* y, idxint a, idxint newVector);
+void sparseMV(spmat* restrict A, const pfloat* restrict x,
+              pfloat* restrict y, idxint a, idxint newVector);
 
+void sparseMtVm(spmat* restrict A, const pfloat* restrict x,
+                pfloat* restrict y, idxint newVector, idxint skipDiagonal);
 
-/* 
- * Sparse matrix-transpose-vector multiply with subtraction.
- *
- * If newVector > 0, then this computes y = -A'*x,
- *                           otherwise  y -= A'*x,
- *
- * where A is a sparse matrix and both x and y are assumed to be dense.
- * If skipDiagonal == 1, then the contributions of diagonal elements are
- * not counted.
- *
- * NOTE: The product is calculating without explicitly forming the
- *       transpose.
- */
-void sparseMtVm(spmat* A, pfloat* x, pfloat* y, idxint newVector, idxint skipDiagonal);
+void vadd(idxint n, const pfloat* restrict x, pfloat* restrict y);
 
+void vsubscale(idxint n, pfloat a, const pfloat* restrict x,
+               pfloat* restrict y);
 
-/*
- * Vector addition y += x of size n. 
- */
-void vadd(idxint n, pfloat* x, pfloat* y);
+pfloat norm2(const pfloat* restrict v, idxint n);
 
-/*
- * Vector subtraction with scaling: y -= a*x of size n. 
- */
-void vsubscale(idxint n, pfloat a, pfloat* x, pfloat* y);
+pfloat norminf(const pfloat* restrict v, idxint n);
 
-/*
- * 2-norm of a vector.
- */
-pfloat norm2(pfloat* v, idxint n);
-
-/*
- * inf-norm of a vector.
- */
-pfloat norminf(pfloat* v, idxint n);
-
-/*
- * ECOS dot product z = x'*y of size n.
- */
-pfloat eddot(idxint n, pfloat* x, pfloat* y);
+pfloat eddot(idxint n, const pfloat* restrict x, const pfloat* restrict y);
 
 
 #endif 

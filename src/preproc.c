@@ -628,6 +628,7 @@ pwork* ECOS_setup(idxint n, idxint m, idxint p, idxint l, idxint ncones, idxint*
 #ifdef EXPCONE
     mywork->D = mywork->D + 3*nexc;
 #endif
+    mywork->inv_Dp1 = 1.0 / (mywork->D + 1);
 #if PRINTLEVEL > 2
     PRINTTEXT("Set dimensions\n");
 #endif

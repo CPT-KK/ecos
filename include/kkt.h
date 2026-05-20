@@ -101,12 +101,12 @@ idxint kkt_factor(kkt* KKT, pfloat eps, pfloat delta);
  *
  * Returns the number of iterative refinement steps really taken.
  */
-idxint kkt_solve(kkt* KKT,
-                 spmat* A, spmat* G,
-                 pfloat* Pb,
-                 pfloat* dx, pfloat* dy, pfloat* dz,
+idxint kkt_solve(kkt* restrict KKT,
+                 spmat* restrict A, spmat* restrict G,
+                 pfloat* restrict Pb,
+                 pfloat* restrict dx, pfloat* restrict dy, pfloat* restrict dz,
                  idxint n, idxint p, idxint m,
-                 cone* C,
+                 cone* restrict C,
                  idxint isinit,
                  idxint nitref);
 
@@ -114,22 +114,13 @@ idxint kkt_solve(kkt* KKT,
 /**
  * Updates the permuted KKT matrix by copying in the new scalings.
  */
-void kkt_update(spmat* PKP, idxint* P, cone *C);
+void kkt_update(spmat* restrict PKP, const idxint* restrict P, cone* restrict C);
 
 
 /**
- * Initializes the (3,3) block of the KKT matrix to produce the matrix
- *
- * 		[0  A'  G']
- * K =  [A  0   0 ]
- *      [G  0  -I ]
- *
- * It is assumed that the A,G have been already copied in appropriately,
- * and that enough memory has been allocated (this is done in preproc.c module).
- *
- * Note that the function works on the permuted KKT matrix.
+ * Initializes the (3,3) block of the KKT matrix
  */
-void kkt_init(spmat* PKP, idxint* P, cone *C);
+void kkt_init(spmat* restrict PKP, const idxint* restrict P, cone* restrict C);
 
 
 #endif

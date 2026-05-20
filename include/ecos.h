@@ -177,6 +177,7 @@ typedef struct pwork{
 	idxint m;   /* number of conically constrained variables s */
 	idxint p;   /* number of equality constraints */
     idxint D;   /* degree of the cone */
+    pfloat inv_Dp1; /* 1/(D+1), precomputed for speed */
 
     /* variables */
     pfloat* x;  /* primal variables                    */

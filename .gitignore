@@ -31,5 +31,6 @@ python/dist
 python/*.pyc
 
 .vscode/
+.claude/
 
 build

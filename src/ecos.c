@@ -145,15 +145,15 @@ void restoreBestIterate(pwork* w)
     w->by = w->best_by;
     w->hz = w->best_hz;
     w->info->pcost = w->best_info->pcost;
-	w->info->dcost = w->best_info->dcost;
+    w->info->dcost = w->best_info->dcost;
     w->info->pres = w->best_info->pres;
     w->info->dres = w->best_info->dres;
-	w->info->pinfres = w->best_info->pinfres;
+    w->info->pinfres = w->best_info->pinfres;
     w->info->dinfres = w->best_info->dinfres;
     w->info->gap = w->best_info->gap;
     w->info->relgap = w->best_info->relgap;
     w->info->mu = w->best_info->mu;
-	w->info->kapovert = w->best_info->kapovert;
+    w->info->kapovert = w->best_info->kapovert;
 }
 
 
@@ -454,7 +454,7 @@ idxint init(pwork* w)
  */
 void computeResiduals(pwork *w)
 {
-	/* rx = -A'*y - G'*z - c.*tau */
+	/* rx = -A'*y - G'*z */
 	if( w->p > 0 ) {
         sparseMtVm(w->A, w->y, w->rx, 1, 0);
         sparseMtVm(w->G, w->z, w->rx, 0, 0);
@@ -491,7 +491,6 @@ void computeResiduals(pwork *w)
     w->ny = norm2(w->y,w->p);
     w->ns = norm2(w->s,w->m);
     w->nz = norm2(w->z,w->m);
-
 }
 
 
@@ -502,16 +501,17 @@ void computeResiduals(pwork *w)
 void updateStatistics(pwork* w)
 {
 	pfloat nry, nrz;
+	register pfloat inv_tau = 1.0 / w->tau;
 
 	stats* info = w->info;
 
 	/* mu = (s'*z + kap*tau) / (D+1) where s'*z is the duality gap */
 	info->gap = eddot(w->m, w->s, w->z);
-	info->mu = (info->gap + w->kap*w->tau) / (w->D + 1);
+	info->mu = (info->gap + w->kap*w->tau) * w->inv_Dp1;
 
-	info->kapovert = w->kap / w->tau;
-	info->pcost = w->cx / w->tau;
-	info->dcost = -(w->hz + w->by) / w->tau;
+	info->kapovert = w->kap * inv_tau;
+	info->pcost = w->cx * inv_tau;
+	info->dcost = -(w->hz + w->by) * inv_tau;
 
     /* relative duality gap */
 	if( info->pcost < 0 ){ info->relgap = info->gap / (-info->pcost); }
@@ -521,8 +521,8 @@ void updateStatistics(pwork* w)
     /* residuals */
     nry = w->p > 0 ? norm2(w->ry, w->p)/MAX(w->resy0+w->nx,1) : 0.0;
     nrz = norm2(w->rz, w->m)/MAX(w->resz0+w->nx+w->ns,1);
-	info->pres = MAX(nry, nrz) / w->tau;
-	info->dres = norm2(w->rx, w->n)/MAX(w->resx0+w->ny+w->nz,1) / w->tau;
+	info->pres = MAX(nry, nrz) * inv_tau;
+	info->dres = norm2(w->rx, w->n)/MAX(w->resx0+w->ny+w->nz,1) * inv_tau;
 
 	/* infeasibility measures
      *
@@ -942,21 +942,25 @@ pfloat expConeLineSearch(pwork* w, pfloat dtau, pfloat dkappa, idxint affine)
 }
 #endif
 /*
- * Line search according to Vandenberghe (cf. �8 in his manual).
+ * Line search according to Vandenberghe (cf. §8 in his manual).
+ * Optimized: precomputed inverses, fused inner loops.
  */
-pfloat lineSearch(pfloat* lambda, pfloat* ds, pfloat* dz, pfloat tau, pfloat dtau, pfloat kap, pfloat dkap, cone* C, kkt* KKT)
+pfloat lineSearch(const pfloat* restrict lambda, const pfloat* restrict ds,
+                  const pfloat* restrict dz, pfloat tau, pfloat dtau,
+                  pfloat kap, pfloat dkap, const cone* restrict C, kkt* restrict KKT)
 {
 	idxint i, j, cone_start, conesize;
-	pfloat rhomin, sigmamin, alpha, lknorm2, lknorm, lknorminv, rhonorm, sigmanorm, conic_step, temp;
+	pfloat rhomin, sigmamin, alpha, lknorm2, lknorm, lknorminv, rhonorm, sigmanorm, conic_step;
 	pfloat lkbar_times_dsk, lkbar_times_dzk, factor;
-	pfloat* lk;
-	pfloat* dsk;
-	pfloat* dzk;
-	pfloat* lkbar = KKT->work1;
-	pfloat* rho = KKT->work2;
-	pfloat* sigma = KKT->work2;
-    pfloat minus_tau_by_dtau = -tau/dtau;
-    pfloat minus_kap_by_dkap = -kap/dkap;
+	const pfloat* lk;
+	const pfloat* dsk;
+	const pfloat* dzk;
+	pfloat* restrict lkbar = KKT->work1;
+	pfloat* restrict rho = KKT->work2;
+	pfloat* restrict sigma = KKT->work2;
+    const pfloat minus_tau_by_dtau = -tau/dtau;
+    const pfloat minus_kap_by_dkap = -kap/dkap;
+    register pfloat inv_lkbar0_plus1;
 
 
 	/* LP cone */
@@ -977,68 +981,68 @@ pfloat lineSearch(pfloat* lambda, pfloat* ds, pfloat* dz, pfloat tau, pfloat dta
     }
 
     /* tau and kappa */
-    if( minus_tau_by_dtau > 0 && minus_tau_by_dtau < alpha )
-    {
-        alpha = minus_tau_by_dtau;
-    }
-    if( minus_kap_by_dkap > 0 && minus_kap_by_dkap < alpha )
-    {
-        alpha = minus_kap_by_dkap;
-    }
-
+    if( minus_tau_by_dtau > 0 && minus_tau_by_dtau < alpha ) alpha = minus_tau_by_dtau;
+    if( minus_kap_by_dkap > 0 && minus_kap_by_dkap < alpha ) alpha = minus_kap_by_dkap;
 
 	/* Second-order cone */
 	cone_start = C->lpc->p;
 	for( i=0; i < C->nsoc; i++ ){
 
-		/* indices */
 		conesize = C->soc[i].p;
 		lk = lambda + cone_start;  dsk = ds + cone_start;  dzk = dz + cone_start;
 
-		/* normalize */
-		lknorm2 = lk[0]*lk[0] - eddot(conesize-1, lk+1, lk+1);
-		if (lknorm2 <= 0.0)
-			continue;
+		/* normalize - use inline eddot to avoid function call */
+		lknorm2 = lk[0]*lk[0];
+		for (j=1; j < conesize; j++) lknorm2 -= lk[j]*lk[j];
+		if (lknorm2 <= 0.0) { cone_start += conesize; continue; }
 
-		lknorm = sqrt( lknorm2 );
-		for( j=0; j < conesize; j++ ){ lkbar[j] = lk[j] / lknorm; }
+		lknorm = sqrt(lknorm2);
 		lknorminv = 1.0 / lknorm;
 
-		/* calculate products */
-		lkbar_times_dsk = lkbar[0]*dsk[0];
-		for( j=1; j < conesize; j++ ){ lkbar_times_dsk -= lkbar[j]*dsk[j]; }
-		lkbar_times_dzk = lkbar[0]*dzk[0];
-		for( j=1; j < conesize; j++ ){ lkbar_times_dzk -= lkbar[j]*dzk[j]; }
-
-		/* now construct rhok and sigmak, the first element is different */
-		rho[0] = lknorminv * lkbar_times_dsk;
-		factor = (lkbar_times_dsk+dsk[0])/(lkbar[0]+1);
-		for( j=1; j < conesize; j++ ){ rho[j] = lknorminv*(dsk[j] - factor*lkbar[j]); }
-		rhonorm = norm2(rho+1, conesize-1) - rho[0];
-
-		sigma[0] = lknorminv * lkbar_times_dzk;
-		factor = (lkbar_times_dzk+dzk[0])/(lkbar[0]+1);
-		for( j=1; j < conesize; j++ ){ sigma[j] = lknorminv*(dzk[j] - factor*lkbar[j]); }
-		sigmanorm = norm2(sigma+1, conesize-1) - sigma[0];
-
-		/* update alpha */
-		conic_step = 0;
-		if( rhonorm > conic_step ){ conic_step = rhonorm; }
-		if( sigmanorm > conic_step ){ conic_step = sigmanorm; }
-		if( conic_step != 0 ){
-			temp = 1.0 / conic_step;
-			if( temp < alpha ){ alpha = temp; }
+		/* normalize lk -> lkbar, and simultaneously compute dot products */
+		lkbar[0] = lk[0] * lknorminv;
+		lkbar_times_dsk = lkbar[0] * dsk[0];
+		lkbar_times_dzk = lkbar[0] * dzk[0];
+		for (j=1; j < conesize; j++) {
+			lkbar[j] = lk[j] * lknorminv;
+			lkbar_times_dsk -= lkbar[j] * dsk[j];
+			lkbar_times_dzk -= lkbar[j] * dzk[j];
 		}
 
-		cone_start += C->soc[i].p;
+		/* construct rhok - first element */
+		rho[0] = lknorminv * lkbar_times_dsk;
+		inv_lkbar0_plus1 = 1.0 / (lkbar[0] + 1);
+		factor = (lkbar_times_dsk + dsk[0]) * inv_lkbar0_plus1;
+		rhonorm = 0;
+		for (j=1; j < conesize; j++) {
+			rho[j] = lknorminv * (dsk[j] - factor * lkbar[j]);
+			rhonorm += rho[j] * rho[j];
+		}
+		rhonorm = sqrt(rhonorm) - rho[0];
 
+		/* construct sigmak - first element */
+		sigma[0] = lknorminv * lkbar_times_dzk;
+		factor = (lkbar_times_dzk + dzk[0]) * inv_lkbar0_plus1;
+		sigmanorm = 0;
+		for (j=1; j < conesize; j++) {
+			sigma[j] = lknorminv * (dzk[j] - factor * lkbar[j]);
+			sigmanorm += sigma[j] * sigma[j];
+		}
+		sigmanorm = sqrt(sigmanorm) - sigma[0];
+
+		/* update alpha */
+		conic_step = (rhonorm > sigmanorm) ? rhonorm : sigmanorm;
+		if( conic_step > 0 ){
+			register pfloat inv_step = 1.0 / conic_step;
+			if( inv_step < alpha ){ alpha = inv_step; }
+		}
+
+		cone_start += conesize;
 	}
 
-    /* saturate between STEPMIN and STEPMAX */
     if( alpha > STEPMAX ) alpha = STEPMAX;
     if( alpha < STEPMIN ) alpha = STEPMIN;
 
-    /* return alpha */
 	return alpha;
 }
 
@@ -1369,7 +1373,8 @@ idxint ECOS_solve(pwork* w)
 #endif
 
 		/* dtau_denom = kap/tau - (c'*x1 + by1 + h'*z1); */
-		dtau_denom = w->kap/w->tau - eddot(w->n, w->c, w->KKT->dx1) - eddot(w->p, w->b, w->KKT->dy1) - eddot(w->m, w->h, w->KKT->dz1);
+		{ register pfloat inv_tau = 1.0 / w->tau;
+		dtau_denom = w->kap * inv_tau - eddot(w->n, w->c, w->KKT->dx1) - eddot(w->p, w->b, w->KKT->dy1) - eddot(w->m, w->h, w->KKT->dz1);
 
         /* dtauaff = (dt + c'*x2 + by2 + h'*z2) / dtau_denom; */
 		dtauaff = (w->rt - w->kap + eddot(w->n, w->c, w->KKT->dx2) + eddot(w->p, w->b, w->KKT->dy2) + eddot(w->m, w->h, w->KKT->dz2)) / dtau_denom;
@@ -1385,7 +1390,7 @@ idxint ECOS_solve(pwork* w)
 		for( i=0; i<w->m; i++ ){ w->dsaff_by_W[i] = -w->W_times_dzaff[i] - w->lambda[i]; }
 
 		/* dkapaff = -(bkap + kap*dtauaff)/tau; bkap = kap*tau*/
-		dkapaff = -w->kap - w->kap/w->tau*dtauaff;
+				dkapaff = -w->kap - w->kap*inv_tau*dtauaff; }
 
         /* Line search on W\dsaff and W*dzaff */
 		w->info->step_aff = lineSearch(w->lambda, w->dsaff_by_W, w->W_times_dzaff, w->tau, dtauaff, w->kap, dkapaff, w->C, w->KKT);
@@ -1483,7 +1488,8 @@ idxint ECOS_solve(pwork* w)
 		bkap = w->kap*w->tau + dkapaff*dtauaff - sigma*w->info->mu;
 
 		/* dtau = ((1-sigma)*rt - bkap/tau + c'*x2 + by2 + h'*z2) / dtau_denom; */
-		dtau = ((1-sigma)*w->rt - bkap/w->tau + eddot(w->n, w->c, w->KKT->dx2) + eddot(w->p, w->b, w->KKT->dy2) + eddot(w->m, w->h, w->KKT->dz2)) / dtau_denom;
+		{ register pfloat inv_tau2 = 1.0 / w->tau;
+		dtau = ((1-sigma)*w->rt - bkap*inv_tau2 + eddot(w->n, w->c, w->KKT->dx2) + eddot(w->p, w->b, w->KKT->dy2) + eddot(w->m, w->h, w->KKT->dz2)) / dtau_denom;
 
 		/* dx = x2 + dtau*x1;     dy = y2 + dtau*y1;       dz = z2 + dtau*z1; */
 		for( i=0; i < w->n; i++ ){ w->KKT->dx2[i] += dtau*w->KKT->dx1[i]; }
@@ -1496,7 +1502,7 @@ idxint ECOS_solve(pwork* w)
 		for( i=0; i < w->m; i++ ){ w->dsaff_by_W[i] = -(w->dsaff_by_W[i] + w->W_times_dzaff[i]); }
 
 		/* dkap = -(bkap + kap*dtau)/tau; */
-		dkap = -(bkap + w->kap*dtau)/w->tau;
+		dkap = -(bkap + w->kap*dtau)*inv_tau2; }
 
 		/* Line search on combined direction */
 		w->info->step = lineSearch(w->lambda, w->dsaff_by_W, w->W_times_dzaff, w->tau, dtau, w->kap, dkap, w->C, w->KKT) * w->stgs->gamma;
