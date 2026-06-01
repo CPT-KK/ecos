@@ -8,6 +8,8 @@ project(ecos
 
 # Options
 option(USE_LONG "Whether to use Long or Int for index type." ON)
+option(ECOS_ENABLE_EXPCONE "Whether to compile exponential cone support." ON)
+set(ECOS_PROFILING_LEVEL "" CACHE STRING "Override the default ECOS profiling level.")
 
 # Set compiler flags
 set(DEBUG_OPTIONS "")
@@ -76,8 +78,16 @@ set(ecos_sources
     "${CMAKE_CURRENT_SOURCE_DIR}/ecos_bb/ecos_bb_preproc.c"
 )
 
+if(NOT ECOS_ENABLE_EXPCONE)
+    list(REMOVE_ITEM ecos_sources
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/expcone.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/wright_omega.c"
+    )
+endif()
+
 # ECOS library
 add_library(ecos SHARED ${ecos_headers} ${ecos_sources})
+set_target_properties(ecos PROPERTIES WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
 # Set compiler options and definitions
 target_compile_options(ecos PRIVATE "$<$<CONFIG:DEBUG>:${DEBUG_OPTIONS}>")
@@ -85,6 +95,12 @@ target_compile_options(ecos PRIVATE "$<$<CONFIG:RELEASE>:${RELEASE_OPTIONS}>")
 target_compile_definitions(ecos PUBLIC CTRLC=1)
 if(USE_LONG)
     target_compile_definitions(ecos PUBLIC LDL_LONG DLONG)
+endif()
+if(NOT ECOS_ENABLE_EXPCONE)
+    target_compile_definitions(ecos PUBLIC ECOS_NO_EXPCONE)
+endif()
+if(NOT "${ECOS_PROFILING_LEVEL}" STREQUAL "")
+    target_compile_definitions(ecos PUBLIC PROFILING=${ECOS_PROFILING_LEVEL})
 endif()
 
 # Link math library
@@ -135,3 +151,44 @@ install(EXPORT ${PROJECT_NAME}
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/ecos-config.cmake
         DESTINATION ${ConfigPackageLocation}
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    set(ecos_test_generated_sources
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/qcml_utils.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/norm/norm.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/sq_norm/sq_norm.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/sum_sq/sum_sq.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/quad_over_lin/quad_over_lin.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated/inv_pos/inv_pos.c"
+    )
+
+    add_executable(ecostester
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/ecostester.c"
+        ${ecos_test_generated_sources}
+    )
+    target_include_directories(ecostester PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/test"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/generated"
+    )
+    target_link_libraries(ecostester PRIVATE ecos)
+    add_test(NAME ecostester COMMAND ecostester)
+
+    add_executable(ecos_bb_test "${CMAKE_CURRENT_SOURCE_DIR}/test/bb_test.c")
+    target_include_directories(ecos_bb_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+    target_link_libraries(ecos_bb_test PRIVATE ecos)
+    add_test(NAME ecos_bb_test COMMAND ecos_bb_test)
+
+    add_executable(ecos_solve_benchmark
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/benchmark_solve.c"
+        "${CMAKE_CURRENT_SOURCE_DIR}/test/benchmark_data/registry.c"
+    )
+    target_include_directories(ecos_solve_benchmark PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/test"
+    )
+    target_link_libraries(ecos_solve_benchmark PRIVATE ecos)
+
+    add_executable(kkt_cache_test "${CMAKE_CURRENT_SOURCE_DIR}/test/kkt_cache_test.c")
+    target_link_libraries(kkt_cache_test PRIVATE ecos)
+    add_test(NAME kkt_cache_test COMMAND kkt_cache_test)
+endif()

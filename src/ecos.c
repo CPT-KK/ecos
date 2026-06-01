@@ -27,6 +27,7 @@
 
 /* NEEDED FOR SQRT ----------------------------------------------------- */
 #include <math.h>
+#include <string.h>
 
 #if (defined _WIN32 || defined _WIN64 )
 /* include stdio.h for _set_output_format */
@@ -262,6 +263,7 @@ idxint init(pwork* w)
 	idxint i, j, k, l, KKT_FACTOR_RETURN_CODE;
 	idxint* Pinv = w->KKT->Pinv;
     pfloat rx, ry, rz;
+    idxint use_central_ray = w->stgs->init_strategy == ECOS_INIT_CENTRAL_RAY;
 
 #if PROFILING > 1
 	timer tfactor, tkktsolve;
@@ -310,12 +312,15 @@ idxint init(pwork* w)
 	rz = norm2(w->h, w->m); w->resz0 = MAX(1, rz);
 
 #ifdef EXPCONE
-    /* If expcone is enabled and there are exponential cones in
-     * the problem definition, then skip the Mehrotra initialization strategy
-     */
-    if(w->C->nexc == 0)
-    {
+    /* Exponential cones always require the central-ray initialization. */
+    if( w->C->nexc > 0 ){
+        use_central_ray = 1;
+    }
 #endif
+
+    /* AUTO intentionally remains conservative until benchmarked. */
+    if( !use_central_ray )
+    {
 
 	/* Factor KKT matrix - this is needed in all 3 linear system solves */
 #if PROFILING > 1
@@ -353,7 +358,10 @@ idxint init(pwork* w)
 #if PROFILING > 1
 	tic(&tkktsolve);
 #endif
-	w->info->nitref1 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS1, w->KKT->dx1, w->KKT->dy1, w->KKT->dz1, w->n, w->p, w->m, w->C, 1, w->stgs->nitref);
+	w->info->nitref1 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS1, w->KKT->dx1, w->KKT->dy1, w->KKT->dz1, w->n, w->p, w->m, w->C, 1, w->stgs->nitref, LINSYSACC);
+#if PROFILING > 1
+    w->info->nitref1_total += w->info->nitref1;
+#endif
 #if PROFILING > 1
 	w->info->tkktsolve += toc(&tkktsolve);
 #endif
@@ -393,7 +401,10 @@ idxint init(pwork* w)
 #if PROFILING > 1
 	tic(&tkktsolve);
 #endif
-	w->info->nitref2 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 1, w->stgs->nitref);
+	w->info->nitref2 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 1, w->stgs->nitref, LINSYSACC);
+#if PROFILING > 1
+    w->info->nitref2_total += w->info->nitref2;
+#endif
 #if PROFILING > 1
 	w->info->tkktsolve += toc(&tkktsolve);
 #endif
@@ -412,9 +423,8 @@ idxint init(pwork* w)
 	/* Bring variable to cone */
 	bring2cone(w->C, w->KKT->dz2, w->z );
 
-#ifdef EXPCONE
     }
-    else if(w->C->nexc > 0)
+    else
     {
         unitInitialization(w->C, w->s, w->z, 1.0);
 
@@ -423,7 +433,6 @@ idxint init(pwork* w)
         w->info->nitref1 = 0;
         w->info->nitref2 = 0;
     }
-#endif
 
 	/* Prepare RHS1 - before this line RHS1 = [0; b; h], after it holds [-c; b; h] */
 	for( i=0; i<w->n; i++){ w->KKT->RHS1[Pinv[i]] = -w->c[i]; }
@@ -463,14 +472,17 @@ void computeResiduals(pwork *w)
     }
 	w->hresx = norm2(w->rx, w->n);
 	vsubscale(w->n, w->tau, w->c, w->rx);
+    w->rxnorm = norm2(w->rx, w->n);
 
 	/* ry = A*x - b.*tau */
 	if( w->p > 0 ){
         sparseMV(w->A, w->x, w->ry, 1, 1);
         w->hresy = norm2(w->ry, w->p);
         vsubscale(w->p, w->tau, w->b, w->ry);
+        w->rynorm = norm2(w->ry, w->p);
     } else {
         w->hresy = 0;
+        w->rynorm = 0;
         w->ry = NULL;
 	}
 
@@ -479,6 +491,7 @@ void computeResiduals(pwork *w)
 	vadd(w->m, w->s, w->rz);
 	w->hresz = norm2(w->rz, w->m);
 	vsubscale(w->m, w->tau, w->h, w->rz);
+    w->rznorm = norm2(w->rz, w->m);
 
 	/* rt = kappa + c'*x + b'*y + h'*z; */
 	w->cx = eddot(w->n, w->c, w->x);
@@ -519,10 +532,10 @@ void updateStatistics(pwork* w)
 	else info->relgap = ECOS_NAN;
 
     /* residuals */
-    nry = w->p > 0 ? norm2(w->ry, w->p)/MAX(w->resy0+w->nx,1) : 0.0;
-    nrz = norm2(w->rz, w->m)/MAX(w->resz0+w->nx+w->ns,1);
+    nry = w->p > 0 ? w->rynorm/MAX(w->resy0+w->nx,1) : 0.0;
+    nrz = w->rznorm/MAX(w->resz0+w->nx+w->ns,1);
 	info->pres = MAX(nry, nrz) / w->tau;
-	info->dres = norm2(w->rx, w->n)/MAX(w->resx0+w->ny+w->nz,1) / w->tau;
+	info->dres = w->rxnorm/MAX(w->resx0+w->ny+w->nz,1) / w->tau;
 
 	/* infeasibility measures
      *
@@ -698,8 +711,8 @@ void RHS_combined(pwork* w)
 #endif
 
 	/* ds = lambda o lambda + W\s o Wz - sigma*mu*e) */
-	conicProduct(w->lambda, w->lambda, w->C, ds1);
-	conicProduct(w->dsaff_by_W, w->W_times_dzaff, w->C, ds2);
+	conicProductPair(w->lambda, w->lambda, w->dsaff_by_W, w->W_times_dzaff,
+                    w->C, ds1, ds2);
 	for( i=0; i < w->C->lpc->p; i++ ){ ds1[i] += ds2[i] - sigmamu; }
 	k = w->C->lpc->p;
 	for( i=0; i < w->C->nsoc; i++ ){
@@ -1067,6 +1080,26 @@ void backscale(pwork *w)
 #endif
 }
 
+static pfloat refinementProgressMetric(stats* info)
+{
+    pfloat costscale = MAX(1.0, MAX(fabs(info->pcost), fabs(info->dcost)));
+    pfloat normalized_gap = fabs(info->gap) / costscale;
+    return MAX(MAX(info->pres, info->dres), normalized_gap);
+}
+
+static pfloat predictorRefinementAccuracy(pwork* w, pfloat progress, idxint fallback)
+{
+#ifdef EXPCONE
+    if( w->C->nexc > 0 ){
+        return LINSYSACC;
+    }
+#endif
+    if( !w->stgs->adaptive_refinement || fallback || progress <= 1e-7 ){
+        return LINSYSACC;
+    }
+    return progress > 1e-4 ? 1e-10 : 1e-12;
+}
+
 
 
 /*
@@ -1078,6 +1111,11 @@ idxint ECOS_solve(pwork* w)
 	pfloat dtau_denom, dtauaff, dkapaff, sigma, dtau, dkap, bkap;
 	idxint exitcode = ECOS_FATAL, interrupted = 0;
 	pfloat pres_prev = (pfloat)ECOS_NAN;
+    pfloat refinement_progress = 0.0;
+    pfloat previous_refinement_progress = (pfloat)ECOS_NAN;
+    pfloat predictor_linsysacc = LINSYSACC;
+    idxint insufficient_progress_rounds = 0;
+    idxint adaptive_refinement_fallback = 0;
 
 #ifdef EXPCONE
         idxint fc = w->C->fexv; /* First cone variable e */
@@ -1092,7 +1130,8 @@ idxint ECOS_solve(pwork* w)
 	timer tsolve;
 #endif
 #if PROFILING > 1
-    timer tfactor, tkktsolve;
+    timer tfactor, tkktsolve, tstage;
+    pfloat tkktsolve_elapsed;
 #endif
 
 #if defined EQUILIBRATE && EQUILIBRATE > 0
@@ -1110,7 +1149,13 @@ idxint ECOS_solve(pwork* w)
 #endif
 
 	/* Initialize solver */
+#if PROFILING > 1
+    tic(&tstage);
+#endif
     initcode = init(w);
+#if PROFILING > 1
+    w->info->tinit += toc(&tstage);
+#endif
 	if( initcode == ECOS_FATAL ){
 #if PRINTLEVEL > 0
         if( w->stgs->verbose ) PRINTTEXT("\nFatal error during initialization, aborting.");
@@ -1124,10 +1169,43 @@ idxint ECOS_solve(pwork* w)
 	for( w->info->iter = 0; w->info->iter <= w->stgs->maxit ; w->info->iter++ ){
 
 		/* Compute residuals */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 		computeResiduals(w);
+#if PROFILING > 1
+        w->info->tresidual += toc(&tstage);
+#endif
 
 		/* Update statistics */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 		updateStatistics(w);
+#if PROFILING > 1
+        w->info->tstats += toc(&tstage);
+#endif
+
+        refinement_progress = refinementProgressMetric(w->info);
+        if( w->stgs->adaptive_refinement && !adaptive_refinement_fallback ){
+            if( w->info->iter > 0 ){
+                if( w->info->step < 1e-3 ){
+                    adaptive_refinement_fallback = 1;
+                }
+                if( !isnan(previous_refinement_progress) &&
+                    refinement_progress > 0.9*previous_refinement_progress ){
+                    insufficient_progress_rounds++;
+                } else {
+                    insufficient_progress_rounds = 0;
+                }
+                if( insufficient_progress_rounds >= 2 ){
+                    adaptive_refinement_fallback = 1;
+                }
+            }
+            previous_refinement_progress = refinement_progress;
+        }
+        predictor_linsysacc = predictorRefinementAccuracy(
+            w, refinement_progress, adaptive_refinement_fallback);
 
 #if PRINTLEVEL > 1
 		/* Print info */
@@ -1286,6 +1364,9 @@ idxint ECOS_solve(pwork* w)
 
 
 		/* Compute scalings */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 #ifdef EXPCONE
 		if( updateScalings(w->C, w->s, w->z, w->lambda, w->info->mu) == OUTSIDE_CONE ){
 #else
@@ -1310,9 +1391,18 @@ idxint ECOS_solve(pwork* w)
                 break;
             }
         }
+#if PROFILING > 1
+        w->info->tscaling += toc(&tstage);
+#endif
 
 		/* Update KKT matrix with scalings */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 		kkt_update(w->KKT->PKPt, w->KKT->PK, w->C);
+#if PROFILING > 1
+        w->info->tkktupdate += toc(&tstage);
+#endif
 
 #if DEBUG > 0
         /* DEBUG: Store matrix to be factored */
@@ -1346,9 +1436,12 @@ idxint ECOS_solve(pwork* w)
 #if PROFILING > 1
 		tic(&tkktsolve);
 #endif
-		w->info->nitref1 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS1, w->KKT->dx1, w->KKT->dy1, w->KKT->dz1, w->n, w->p, w->m, w->C, 0, w->stgs->nitref);
+		w->info->nitref1 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS1, w->KKT->dx1, w->KKT->dy1, w->KKT->dz1, w->n, w->p, w->m, w->C, 0, w->stgs->nitref, predictor_linsysacc);
 #if PROFILING > 1
-		w->info->tkktsolve += toc(&tkktsolve);
+        tkktsolve_elapsed = toc(&tkktsolve);
+		w->info->tkktsolve += tkktsolve_elapsed;
+        w->info->tkktsolve1 += tkktsolve_elapsed;
+        w->info->nitref1_total += w->info->nitref1;
 #endif
 
 #if DEBUG > 0 && PRINTLEVEL > 2
@@ -1363,9 +1456,12 @@ idxint ECOS_solve(pwork* w)
 #if PROFILING > 1
 		tic(&tkktsolve);
 #endif
-		w->info->nitref2 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 0, w->stgs->nitref);
+		w->info->nitref2 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 0, w->stgs->nitref, predictor_linsysacc);
 #if PROFILING > 1
-		w->info->tkktsolve += toc(&tkktsolve);
+        tkktsolve_elapsed = toc(&tkktsolve);
+		w->info->tkktsolve += tkktsolve_elapsed;
+        w->info->tkktsolve2 += tkktsolve_elapsed;
+        w->info->nitref2_total += w->info->nitref2;
 #endif
 
 		/* dtau_denom = kap/tau - (c'*x1 + by1 + h'*z1); */
@@ -1388,7 +1484,13 @@ idxint ECOS_solve(pwork* w)
 		dkapaff = -w->kap - w->kap/w->tau*dtauaff;
 
         /* Line search on W\dsaff and W*dzaff */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 		w->info->step_aff = lineSearch(w->lambda, w->dsaff_by_W, w->W_times_dzaff, w->tau, dtauaff, w->kap, dkapaff, w->C, w->KKT);
+#if PROFILING > 1
+        w->info->tlinesearch += toc(&tstage);
+#endif
 
 #ifdef EXPCONE
 
@@ -1474,9 +1576,12 @@ idxint ECOS_solve(pwork* w)
 #if PROFILING > 1
 		tic(&tkktsolve);
 #endif
-		w->info->nitref3 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 0, w->stgs->nitref);
+		w->info->nitref3 = kkt_solve(w->KKT, w->A, w->G, w->KKT->RHS2, w->KKT->dx2, w->KKT->dy2, w->KKT->dz2, w->n, w->p, w->m, w->C, 0, w->stgs->nitref, LINSYSACC);
 #if PROFILING > 1
-		w->info->tkktsolve += toc(&tkktsolve);
+        tkktsolve_elapsed = toc(&tkktsolve);
+		w->info->tkktsolve += tkktsolve_elapsed;
+        w->info->tkktsolve3 += tkktsolve_elapsed;
+        w->info->nitref3_total += w->info->nitref3;
 #endif
 
   		/* bkap = kap*tau + dkapaff*dtauaff - sigma*info.mu; */
@@ -1499,7 +1604,13 @@ idxint ECOS_solve(pwork* w)
 		dkap = -(bkap + w->kap*dtau)/w->tau;
 
 		/* Line search on combined direction */
+#if PROFILING > 1
+        tic(&tstage);
+#endif
 		w->info->step = lineSearch(w->lambda, w->dsaff_by_W, w->W_times_dzaff, w->tau, dtau, w->kap, dkap, w->C, w->KKT) * w->stgs->gamma;
+#if PROFILING > 1
+        w->info->tlinesearch += toc(&tstage);
+#endif
 
         /* Bring ds to the final unscaled form */
 	    /* ds = W*ds_by_W */

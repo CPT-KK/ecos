@@ -543,7 +543,9 @@ static void get_branch_var_strong_branching(ecos_bb_pwork *problem, idxint *spli
     pfloat best_q_down = 0.0, best_q_up = 0.0;
 
     idxint orig_maxit = problem->ecos_prob->stgs->maxit;
+#ifdef EXPCONE
     idxint orig_maxit_bk = problem->ecos_prob->stgs->max_bk_iter;
+#endif
     /* set split idx to something impossible */
     *split_idx = -1;
 
@@ -595,7 +597,9 @@ static void get_branch_var_strong_branching(ecos_bb_pwork *problem, idxint *spli
     free(x_values);
     free(random_idx);
     problem->ecos_prob->stgs->maxit = orig_maxit;
+#ifdef EXPCONE
     problem->ecos_prob->stgs->max_bk_iter = orig_maxit_bk;
+#endif
 
 #if MI_PRINTLEVEL >= 3
     PRINTTEXT("split_idx: %u, split_val: %f,q: %f, q_down: %f, q_up: %f\n", *split_idx, *split_val, q, best_q_down, best_q_up);

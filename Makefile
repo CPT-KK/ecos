@@ -82,6 +82,10 @@ ecostester: test/ecostester.c $(TEST_OBJS) libecos.a
 ecos_bb_test: test/bb_test.c libecos_bb.a
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
+.PHONY: benchmark_solve
+benchmark_solve: test/benchmark_solve.c test/benchmark_data/registry.c libecos.a
+	$(CC) $(CFLAGS) $(TEST_INCLUDES) -o $@ $^ $(LDFLAGS)
+
 %.o: test/generated/%.c test/generated/%.h
 	$(CC) $(CFLAGS) $(TEST_INCLUDES) -c $< -o $@
 

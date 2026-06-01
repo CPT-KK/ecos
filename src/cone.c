@@ -91,8 +91,6 @@ void bring2cone(cone* C, pfloat* r, pfloat* s)
 	}
 }
 
-#ifdef EXPCONE
-
 /* Sets the initial point to the jordan algebra identity e times scaling for the symmetric cones
  * and the central ray for the exponential cone, scaled by scaling
  */
@@ -112,6 +110,7 @@ void unitInitialization(cone* C, pfloat* s, pfloat* z, pfloat scaling)
         for( j=1; j < C->soc[l].p; j++ ){ s[i] = 0.0; z[i] = 0.0; i++; }
     }
     /* Exponential cone */
+#ifdef EXPCONE
     for(l=0;l<C->nexc;l++)
     {
        s[i]   = scaling*(-1.051383945322714);
@@ -122,9 +121,8 @@ void unitInitialization(cone* C, pfloat* s, pfloat* z, pfloat scaling)
        z[i+2] = scaling*(0.556409619469370);
        i=i+3;
     }
-}
-
 #endif
+}
 
 
 /**
@@ -478,6 +476,44 @@ pfloat conicProduct(pfloat* u, pfloat* v, cone* C, pfloat* w)
 	}
 
     return mu;
+}
+
+/**
+ * Computes two conic products while traversing the symmetric cones once.
+ */
+void conicProductPair(pfloat* u1, pfloat* v1, pfloat* u2, pfloat* v2,
+                      cone* C, pfloat* w1, pfloat* w2)
+{
+    idxint i, j, k, cone_start, conesize;
+    pfloat u10, v10, u20, v20;
+
+    k = 0;
+
+    /* LP cone */
+    for( i=0; i < C->lpc->p; i++ ){
+        w1[k] = u1[i] * v1[i];
+        w2[k] = u2[i] * v2[i];
+        k++;
+    }
+
+    /* Second-order cone */
+    cone_start = C->lpc->p;
+    for( i=0; i < C->nsoc; i++ ){
+        conesize = C->soc[i].p;
+        u10 = u1[cone_start];
+        v10 = v1[cone_start];
+        u20 = u2[cone_start];
+        v20 = v2[cone_start];
+        w1[k] = eddot(conesize, u1+cone_start, v1+cone_start);
+        w2[k] = eddot(conesize, u2+cone_start, v2+cone_start);
+        k++;
+        for( j=1; j < conesize; j++ ){
+            w1[k] = u10*v1[cone_start+j] + v10*u1[cone_start+j];
+            w2[k] = u20*v2[cone_start+j] + v20*u2[cone_start+j];
+            k++;
+        }
+        cone_start += conesize;
+    }
 }
 
 

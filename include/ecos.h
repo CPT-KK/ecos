@@ -64,6 +64,13 @@ extern "C" {
 #define STEPMAX    (0.999)  /* largest step allowed, also in affine dir. */
 #define SAFEGUARD  (500)         /* Maximum increase in PRES before
                                                 ECOS_NUMERICS is thrown. */
+#define ADAPTIVE_REFINEMENT (1)  /* use looser IR targets for predictors */
+
+/* Initialization strategies */
+#define ECOS_INIT_MEHROTRA    (0)
+#define ECOS_INIT_CENTRAL_RAY (1)
+#define ECOS_INIT_AUTO        (2)
+#define INIT_STRATEGY ECOS_INIT_MEHROTRA
 /*Ecos exponential cone default settings*/
 #ifdef EXPCONE
 #define MAX_BK           (90)    /*Maximum backtracking steps*/
@@ -109,6 +116,8 @@ typedef struct settings{
 	idxint nitref;				 /* number of iterative refinement steps */
 	idxint maxit;                /* maximum number of iterations         */
     idxint verbose;              /* verbosity bool for PRINTLEVEL < 3    */
+    idxint adaptive_refinement;  /* adaptive predictor IR targets        */
+    idxint init_strategy;        /* ECOS_INIT_* initialization strategy  */
 #ifdef EXPCONE /*Exponential cone settings*/
     idxint max_bk_iter;      /* Maximum backtracking iterations */
     pfloat bk_scale;         /* Backtracking scaling */
@@ -145,12 +154,24 @@ typedef struct stats{
 #if PROFILING > 1
 	pfloat tfactor;
 	pfloat tkktsolve;
+    pfloat tkktsolve1;
+    pfloat tkktsolve2;
+    pfloat tkktsolve3;
 	pfloat torder;
 	pfloat tkktcreate;
 	pfloat ttranspose;
 	pfloat tperm;
     pfloat tfactor_t1;
     pfloat tfactor_t2;
+    pfloat tinit;
+    pfloat tresidual;
+    pfloat tstats;
+    pfloat tscaling;
+    pfloat tkktupdate;
+    pfloat tlinesearch;
+    idxint nitref1_total;
+    idxint nitref2_total;
+    idxint nitref3_total;
 #endif
 #ifdef EXPCONE
     /* Counters for backtracking, each of these counts
@@ -230,6 +251,7 @@ typedef struct pwork{
 	/* residuals */
 	pfloat *rx;   pfloat *ry;   pfloat *rz;   pfloat rt;
 	pfloat hresx;  pfloat hresy;  pfloat hresz;
+    pfloat rxnorm; pfloat rynorm; pfloat rznorm;
 
     /* norm iterates */
     pfloat nx,ny,nz,ns;

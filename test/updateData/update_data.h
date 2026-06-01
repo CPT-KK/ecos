@@ -1678,6 +1678,9 @@ static char * test_update_data(){
     ECOS_updateData(mywork, udd_G2pr, udd_A2pr,
                                   udd_c2, udd_h2, udd_b2);
 
+    mu_assert("update_data: LDL traversal cache was invalidated by a numeric update.",
+              mywork->KKT->pattern_valid);
+
     exitflag = ECOS_solve(mywork);
 
     mu_assert("update_data: ECOS failed to produce correct updated solution.", exitflag == ECOS_OPTIMAL || exitflag == ECOS_OPTIMAL+ECOS_INACC_OFFSET);

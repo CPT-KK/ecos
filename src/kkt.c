@@ -33,8 +33,25 @@
 #include "cone.h"
 
 #include <math.h>
+#include <stdlib.h>
 
-/* Factorization of KKT matrix. Just a wrapper for some LDL code */
+void kkt_cache_pattern(kkt* KKT)
+{
+    idxint nK = KKT->PKPt->n;
+    idxint total_pat = (idxint)KKT->L->jc[nK];
+
+    if (!KKT->Pattern_cache) {
+        KKT->Pattern_cache = (idxint *)MALLOC(total_pat * sizeof(idxint));
+        KKT->top_cache = (idxint *)MALLOC(nK * sizeof(idxint));
+        KKT->col_offset = (idxint *)MALLOC((nK + 1) * sizeof(idxint));
+    }
+    LDL_cache_pattern(nK, KKT->PKPt->jc, KKT->PKPt->ir, KKT->L->jc,
+        KKT->Parent, KKT->top_cache, KKT->Pattern_cache, KKT->col_offset,
+        KKT->Flag, KKT->Pattern);
+    KKT->pattern_valid = 1;
+}
+
+/* Factorization of KKT matrix. Uses cached symbolic pattern after first call. */
 #if PROFILING > 1
 idxint kkt_factor(kkt* KKT, pfloat eps, pfloat delta, pfloat *t1, pfloat* t2)
 #else
@@ -42,30 +59,27 @@ idxint kkt_factor(kkt* KKT, pfloat eps, pfloat delta)
 #endif
 {
 	idxint nd;
-
-    /* returns n if successful, k if D (k,k) is zero */
-	nd = LDL_numeric2(
-				KKT->PKPt->n,	/* K and L are n-by-n, where n >= 0 */
-				KKT->PKPt->jc,	/* input of size n+1, not modified */
-				KKT->PKPt->ir,	/* input of size nz=Kjc[n], not modified */
-				KKT->PKPt->pr,	/* input of size nz=Kjc[n], not modified */
-				KKT->L->jc,		/* input of size n+1, not modified */
-				KKT->Parent,	/* input of size n, not modified */
-				KKT->Sign,      /* input, permuted sign vector for regularization */
-                eps,            /* input, inverse permutation vector */
-				delta,          /* size of dynamic regularization */
-				KKT->Lnz,		/* output of size n, not defn. on input */
-				KKT->L->ir,		/* output of size lnz=Lp[n], not defined on input */
-				KKT->L->pr,		/* output of size lnz=Lp[n], not defined on input */
-				KKT->D,			/* output of size n, not defined on input */
-				KKT->work1,		/* workspace of size n, not defn. on input or output */
-				KKT->Pattern,   /* workspace of size n, not defn. on input or output */
-				KKT->Flag	    /* workspace of size n, not defn. on input or output */
+    if (KKT->use_cached_pattern && KKT->pattern_valid) {
+        nd = LDL_numeric2_cached(KKT->PKPt->n, KKT->PKPt->jc, KKT->PKPt->ir, KKT->PKPt->pr,
+            KKT->L->jc, KKT->Parent, KKT->Sign, eps, delta, KKT->Lnz, KKT->L->ir, KKT->L->pr,
+            KKT->D, KKT->work1, KKT->Pattern, KKT->Flag,
+            KKT->top_cache, KKT->Pattern_cache, KKT->col_offset
 #if PROFILING > 1
-                      , t1, t2
+            , t1, t2
 #endif
-    );
-
+        );
+    } else {
+        nd = LDL_numeric2(KKT->PKPt->n, KKT->PKPt->jc, KKT->PKPt->ir, KKT->PKPt->pr,
+            KKT->L->jc, KKT->Parent, KKT->Sign, eps, delta, KKT->Lnz, KKT->L->ir, KKT->L->pr,
+            KKT->D, KKT->work1, KKT->Pattern, KKT->Flag
+#if PROFILING > 1
+            , t1, t2
+#endif
+        );
+        if (KKT->use_cached_pattern && nd == KKT->PKPt->n) {
+            kkt_cache_pattern(KKT);
+        }
+    }
 	return nd == KKT->PKPt->n ? KKT_OK : KKT_PROBLEM;
 }
 
@@ -84,7 +98,7 @@ idxint kkt_factor(kkt* KKT, pfloat eps, pfloat delta)
  *
  * Returns the number of iterative refinement steps really taken.
  */
-idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* dy, pfloat* dz, idxint n, idxint p, idxint m, cone* C, idxint isinit, idxint nitref)
+idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* dy, pfloat* dz, idxint n, idxint p, idxint m, cone* C, idxint isinit, idxint nitref, pfloat linsysacc)
 {
 
 #if CONEMODE == 0
@@ -113,8 +127,9 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
     pfloat nez = 0;
     pfloat nerr;
     pfloat nerr_prev = (pfloat)ECOS_NAN;
-    pfloat error_threshold = bnorm*LINSYSACC;
+    pfloat error_threshold = bnorm*linsysacc;
     idxint nK = KKT->PKPt->n;
+    idxint solution_unstretched = 0;
 
 	/* forward - diagonal - backward solves: Px holds solution */
 	LDL_lsolve2(nK, Pb, KKT->L->jc, KKT->L->ir, KKT->L->pr, Px );
@@ -136,6 +151,7 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 
         /* unpermute x & copy into arrays */
         unstretch(n, p, C, Pinv, Px, dx, dy, dz);
+        solution_unstretched = 1;
 
 		/* compute error term */
         k=0; j=0;
@@ -232,6 +248,7 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
         if( kItRef > 0 && nerr > nerr_prev ){
             /* undo refinement */
             for( i=0; i<nK; i++ ){ Px[i] -= dPx[i]; }
+            solution_unstretched = 0;
             kItRef--;
             break;
         }
@@ -252,6 +269,7 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 
         /* add refinement to Px */
         for( i=0; i<nK; i++ ){ Px[i] += dPx[i]; }
+        solution_unstretched = 0;
 	}
 
 #if PRINTLEVEL > 2
@@ -259,7 +277,9 @@ idxint kkt_solve(kkt* KKT, spmat* A, spmat* G, pfloat* Pb, pfloat* dx, pfloat* d
 #endif
 
 	/* copy solution out into the different arrays, permutation included */
-	unstretch(n, p, C, Pinv, Px, dx, dy, dz);
+    if( !solution_unstretched ){
+        unstretch(n, p, C, Pinv, Px, dx, dy, dz);
+    }
 
     return kItRef;
 }

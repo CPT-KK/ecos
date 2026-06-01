@@ -23,6 +23,8 @@
 #define LDL_lsolve2 ldl_l_lsolve2
 #define LDL_dsolve ldl_l_dsolve
 #define LDL_ltsolve ldl_l_ltsolve
+#define LDL_numeric2_cached ldl_l_numeric2_cached
+#define LDL_cache_pattern ldl_l_cache_pattern
 
 #else
 #define LDL_int int
@@ -34,6 +36,8 @@
 #define LDL_lsolve2 ldl_lsolve2
 #define LDL_dsolve ldl_dsolve
 #define LDL_ltsolve ldl_ltsolve
+#define LDL_numeric2_cached ldl_numeric2_cached
+#define LDL_cache_pattern ldl_cache_pattern
 
 #endif
 
@@ -58,6 +62,20 @@ void ldl_dsolve (int n, double X [ ], double D [ ]) ;
 
 void ldl_ltsolve (int n, double X [ ], int Lp [ ], int Li [ ],
     double Lx [ ]) ;
+
+int ldl_numeric2_cached (int n, int Ap[], int Ai[], double Ax[],
+    int Lp[], int Parent[], int Sign[], double eps, double delta,
+    int Lnz[], int Li[], double Lx[], double D[],
+    double Y[], int Pattern[], int Flag[],
+    const int *top_cache, const int *Pattern_cache, const int *col_offset
+#if PROFILING > 1
+    ,double *t1, double *t2
+#endif
+    ) ;
+
+void ldl_cache_pattern (int n, int Ap[], int Ai[],
+    int Lp[], int Parent[], int top_cache[], int Pattern_cache[], int col_offset[],
+    int Flag[], int Pattern[]) ;
 
 /* ========================================================================== */
 /* === long version ========================================================= */
@@ -85,6 +103,21 @@ void ldl_l_dsolve (SuiteSparse_long n, double X [ ], double D [ ]) ;
 
 void ldl_l_ltsolve (SuiteSparse_long n, double X [ ], SuiteSparse_long Lp [ ],
     SuiteSparse_long Li [ ], double Lx [ ]) ;
+
+SuiteSparse_long ldl_l_numeric2_cached (SuiteSparse_long n, SuiteSparse_long Ap[],
+    SuiteSparse_long Ai[], double Ax[], SuiteSparse_long Lp[],
+    SuiteSparse_long Parent[], SuiteSparse_long Sign[], double eps, double delta,
+    SuiteSparse_long Lnz[], SuiteSparse_long Li[], double Lx[], double D[],
+    double Y[], SuiteSparse_long Pattern[], SuiteSparse_long Flag[],
+    const SuiteSparse_long *top_cache, const SuiteSparse_long *Pattern_cache, const SuiteSparse_long *col_offset
+#if PROFILING > 1
+    ,double *t1, double *t2
+#endif
+    ) ;
+
+void ldl_l_cache_pattern (SuiteSparse_long n, SuiteSparse_long Ap[], SuiteSparse_long Ai[],
+    SuiteSparse_long Lp[], SuiteSparse_long Parent[], SuiteSparse_long top_cache[], SuiteSparse_long Pattern_cache[], SuiteSparse_long col_offset[],
+    SuiteSparse_long Flag[], SuiteSparse_long Pattern[]) ;
 
 /* ========================================================================== */
 /* === LDL version ========================================================== */

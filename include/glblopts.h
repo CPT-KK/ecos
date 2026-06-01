@@ -36,7 +36,9 @@
                             /* problems.                                 */
 
 /* SET PROFILING LEVEL ------------------------------------------------- */
+#ifndef PROFILING
 #define PROFILING (1)      /* 0: no timing information				     */
+#endif
                            /* 1: runtime (divided in setup and solve)    */
                            /* 2: detailed profiling                      */
 
@@ -59,7 +61,9 @@ typedef double pfloat;              /* for numerical values  */
 #endif
 
 /* Exponential cone */
+#if !defined(ECOS_NO_EXPCONE)
 #define EXPCONE      /*When defined the exponential cone solver code is enabled*/
+#endif
 
 /* SYSTEM INCLUDES FOR PRINTING ---------------------------------------- */
 #if PRINTLEVEL > 0

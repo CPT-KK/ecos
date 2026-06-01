@@ -62,7 +62,13 @@ typedef struct kkt{
 	idxint* Pattern; /* idxint workspace needed for factorization */
 	idxint* Flag;    /* idxint workspace needed for factorization */
 	idxint* Lnz;     /* idxint workspace needed for factorization */
-	
+
+    idxint* Pattern_cache; /* cached pattern (compact, size ~lnz) */
+    idxint* top_cache;     /* top value per column (size n) */
+    idxint* col_offset;    /* column offsets into Pattern_cache (size n+1) */
+    idxint  pattern_valid; /* 0=not cached, 1=cached */
+    idxint  use_cached_pattern; /* internal A/B switch, enabled by default */
+
 	pfloat delta;    /* size of regularization					  */
 } kkt;
 
@@ -108,7 +114,14 @@ idxint kkt_solve(kkt* KKT,
                  idxint n, idxint p, idxint m,
                  cone* C,
                  idxint isinit,
-                 idxint nitref);
+                 idxint nitref,
+                 pfloat linsysacc);
+
+
+/**
+ * Caches the fixed LDL elimination reaches after symbolic factorization.
+ */
+void kkt_cache_pattern(kkt* KKT);
 
 
 /**

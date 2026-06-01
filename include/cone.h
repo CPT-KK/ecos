@@ -96,13 +96,10 @@ typedef struct cone{
  */
 void bring2cone(cone* C, pfloat* r, pfloat* s);
 
-#ifdef EXPCONE
-/* When there are exponential variables in the definition of the problem
- * the initialization strategy changes to using the central ray for all
- * cones.
+/* Sets symmetric cones to their identity and, when enabled, exponential
+ * cones to their central ray.
  */
 void unitInitialization(cone* C, pfloat* s, pfloat* z, pfloat scaling);
-#endif
 
 /**
  * Update scalings.
@@ -147,6 +144,12 @@ void unscale(pfloat* lambda, cone* C, pfloat* z);
  * and returns e'*w (where e is the conic 1-vector)
  */
 pfloat conicProduct(pfloat* u, pfloat* v, cone* C, pfloat* w);
+
+/**
+ * Computes two conic products in one traversal of the cone structure.
+ */
+void conicProductPair(pfloat* u1, pfloat* v1, pfloat* u2, pfloat* v2,
+                      cone* C, pfloat* w1, pfloat* w2);
 
 
 /**

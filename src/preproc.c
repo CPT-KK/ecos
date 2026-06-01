@@ -465,6 +465,9 @@ void ECOS_cleanup(pwork* w, idxint keepvars)
 	FREE(w->KKT->Lnz);              /* mywork->KKT->Lnz = (idxint *)MALLOC(nK*sizeof(idxint));        */
 	FREE(w->KKT->Parent);           /* mywork->KKT->Parent = (idxint *)MALLOC(nK*sizeof(idxint));     */
 	FREE(w->KKT->Pattern);          /* mywork->KKT->Pattern = (idxint *)MALLOC(nK*sizeof(idxint));    */
+    if(w->KKT->Pattern_cache) FREE(w->KKT->Pattern_cache);
+    if(w->KKT->top_cache) FREE(w->KKT->top_cache);
+    if(w->KKT->col_offset) FREE(w->KKT->col_offset);
 	FREE(w->KKT->Sign);             /* mywork->KKT->Sign = (idxint *)MALLOC(nK*sizeof(idxint));       */
 	FREE(w->KKT->Pinv);             /* mywork->KKT->Pinv = (idxint *)MALLOC(nK*sizeof(idxint));       */
     FREE(w->KKT->P);
@@ -739,8 +742,20 @@ pwork* ECOS_setup(idxint n, idxint m, idxint p, idxint l, idxint ncones, idxint*
 #if PROFILING > 1
 	mywork->info->tfactor = 0;
 	mywork->info->tkktsolve = 0;
+    mywork->info->tkktsolve1 = 0;
+    mywork->info->tkktsolve2 = 0;
+    mywork->info->tkktsolve3 = 0;
     mywork->info->tfactor_t1 = 0;
     mywork->info->tfactor_t2 = 0;
+    mywork->info->tinit = 0;
+    mywork->info->tresidual = 0;
+    mywork->info->tstats = 0;
+    mywork->info->tscaling = 0;
+    mywork->info->tkktupdate = 0;
+    mywork->info->tlinesearch = 0;
+    mywork->info->nitref1_total = 0;
+    mywork->info->nitref2_total = 0;
+    mywork->info->nitref3_total = 0;
 #endif
 #if PRINTLEVEL > 2
     PRINTTEXT("Memory allocated for info struct\n");
@@ -771,6 +786,8 @@ pwork* ECOS_setup(idxint n, idxint m, idxint p, idxint l, idxint ncones, idxint*
 	mywork->stgs->feastol_inacc = FTOL_INACC;
 	mywork->stgs->reltol_inacc = RTOL_INACC;
     mywork->stgs->verbose = VERBOSE;
+    mywork->stgs->adaptive_refinement = ADAPTIVE_REFINEMENT;
+    mywork->stgs->init_strategy = INIT_STRATEGY;
     #ifdef EXPCONE
    	mywork->stgs->max_bk_iter = MAX_BK;
     mywork->stgs->bk_scale    = BK_SCALE;
@@ -899,6 +916,11 @@ pwork* ECOS_setup(idxint n, idxint m, idxint p, idxint l, idxint ncones, idxint*
 	mywork->KKT->Flag = (idxint *)MALLOC(nK*sizeof(idxint));
 	mywork->KKT->Pattern = (idxint *)MALLOC(nK*sizeof(idxint));
 	mywork->KKT->Lnz = (idxint *)MALLOC(nK*sizeof(idxint));
+    mywork->KKT->Pattern_cache = NULL;
+    mywork->KKT->top_cache = NULL;
+    mywork->KKT->col_offset = NULL;
+    mywork->KKT->pattern_valid = 0;
+    mywork->KKT->use_cached_pattern = 1;
 	mywork->KKT->RHS1 = (pfloat *)MALLOC(nK*sizeof(pfloat));
 	mywork->KKT->RHS2 = (pfloat *)MALLOC(nK*sizeof(pfloat));
 	mywork->KKT->dx1 = (pfloat *)MALLOC(mywork->n*sizeof(pfloat));
@@ -993,6 +1015,7 @@ pwork* ECOS_setup(idxint n, idxint m, idxint p, idxint l, idxint ncones, idxint*
 	Lir = (idxint *)MALLOC(lnz*sizeof(idxint));
 	Lpr = (pfloat *)MALLOC(lnz*sizeof(pfloat));
 	mywork->KKT->L = ecoscreateSparseMatrix(nK, nK, lnz, Ljc, Lir, Lpr);
+    kkt_cache_pattern(mywork->KKT);
 #if PRINTLEVEL > 2
 	PRINTTEXT("Created Cholesky factor of K in KKT struct\n");
 #endif

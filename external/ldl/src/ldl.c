@@ -155,6 +155,7 @@
  */
 
 #include "ldl.h"
+#include <string.h>
 
 #include "../../include/glblopts.h"
 #include "../../include/ecos.h"
@@ -356,6 +357,90 @@ LDL_int LDL_numeric2	/* returns n if successful, k if D (k,k) is zero */
 
 
 /* ========================================================================== */
+
+/* ========================================================================== */
+/* === ldl_numeric2_cached ================================================= */
+/* ========================================================================== */
+LDL_int LDL_numeric2_cached
+(
+    LDL_int n, LDL_int Ap[], LDL_int Ai[], double Ax[],
+    LDL_int Lp[], LDL_int Parent[], LDL_int Sign[], double eps, double delta,
+    LDL_int Lnz[], LDL_int Li[], double Lx[], double D[],
+    double Y[], LDL_int Pattern[], LDL_int Flag[],
+    const LDL_int *top_cache, const LDL_int *Pattern_cache, const LDL_int *col_offset
+#if PROFILING > 1
+    ,double *t1, double *t2
+#endif
+)
+{
+    double yi, l_ki;
+    LDL_int i, k, p, p2, top, j;
+#if PROFILING > 1
+    timer clock;
+#endif
+    for (k = 0; k < n; k++) {
+#if PROFILING > 1
+        tic(&clock);
+#endif
+        Y[k] = 0.0;
+        top = top_cache[k];
+        Flag[k] = k;
+        Lnz[k] = 0;
+        /* Load Y from Ax */
+        p2 = Ap[k+1];
+        for (p = Ap[k]; p < p2; p++) Y[Ai[p]] = Ax[p];
+#if PROFILING > 1
+        *t1 += toc(&clock); tic(&clock);
+#endif
+        /* Numerical solve - read pattern indices directly from cache */
+        D[k] = Y[k]; Y[k] = 0.0;
+        { const LDL_int *cached = Pattern_cache + col_offset[k];
+          LDL_int cnt = n - top;
+          for (j = 0; j < cnt; j++) {
+            i = cached[j];
+            yi = Y[i]; Y[i] = 0.0;
+            p2 = Lp[i] + Lnz[i];
+            for (p = Lp[i]; p < p2; p++) Y[Li[p]] -= Lx[p] * yi;
+            l_ki = yi / D[i];
+            D[k] -= l_ki * yi;
+            Li[p] = k; Lx[p] = l_ki; Lnz[i]++;
+          }
+        }
+        D[k] = Sign[k]*D[k] <= eps ? Sign[k]*delta : D[k];
+#if PROFILING > 1
+        *t2 += toc(&clock);
+#endif
+    }
+    return (n);
+}
+
+
+
+void LDL_cache_pattern
+(
+    LDL_int n, LDL_int Ap[], LDL_int Ai[], LDL_int Lp[], LDL_int Parent[],
+    LDL_int top_cache[], LDL_int Pattern_cache[], LDL_int col_offset[],
+    LDL_int Flag[], LDL_int Pattern[]
+)
+{
+    LDL_int i, k, p, p2, len, top, offset = 0;
+    for (k = 0; k < n; k++) {
+        top = n; Flag[k] = k;
+        p2 = Ap[k+1];
+        for (p = Ap[k]; p < p2; p++) {
+            i = Ai[p];
+            for (len = 0; Flag[i] != k; i = Parent[i]) { Pattern[len++] = i; Flag[i] = k; }
+            while (len > 0) Pattern[--top] = Pattern[--len];
+        }
+        top_cache[k] = top; col_offset[k] = offset;
+        { LDL_int cnt = n - top, j;
+          for (j = 0; j < cnt; j++) Pattern_cache[offset+j] = Pattern[top+j];
+          offset += cnt;
+        }
+    }
+    col_offset[n] = offset;
+}
+
 /* === ldl_lsolve:  solve Lx=b ============================================== */
 /* ========================================================================== */
 
@@ -392,7 +477,7 @@ void LDL_lsolve2
 )
 {
     LDL_int j, p, p2 ;
-	for( j=0; j < n; j++ ){ x[j] = b[j]; }
+	memcpy(x, b, n * sizeof(double));
     for (j = 0 ; j < n ; j++){		
 		p2 = Lp [j+1] ;
 		for (p = Lp [j] ; p < p2 ; p++){ 
